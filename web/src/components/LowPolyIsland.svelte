@@ -5,7 +5,7 @@
   const dusk = $derived(app.activeBand === 'final_de_tarde')
 </script>
 
-<svg class="island" viewBox="0 0 360 170" aria-hidden="true">
+<svg class="island" viewBox="0 0 360 340" aria-hidden="true">
   <!-- astro -->
   {#if night}
     <g class="stars">
@@ -25,9 +25,9 @@
 
   <!-- mar low poly -->
   <g class="sea">
-    <polygon points="0,120 60,112 120,122 180,110 240,121 300,111 360,120 360,170 0,170" fill="var(--accent2)" opacity=".35" />
-    <polygon points="0,132 70,124 140,134 210,123 280,133 360,124 360,170 0,170" fill="var(--accent)" opacity=".45" />
-    <polygon points="0,146 50,140 110,148 170,139 230,147 300,139 360,146 360,170 0,170" fill="var(--accent)" opacity=".7" />
+    <polygon points="0,120 60,112 120,122 180,110 240,121 300,111 360,120 360,340 0,340" fill="var(--accent2)" opacity=".35" />
+    <polygon points="0,132 70,124 140,134 210,123 280,133 360,124 360,340 0,340" fill="var(--accent)" opacity=".45" />
+    <polygon points="0,146 50,140 110,148 170,139 230,147 300,139 360,146 360,340 0,340" fill="var(--accent)" opacity=".7" />
   </g>
 
   <!-- ilha -->
@@ -64,8 +64,8 @@
   .island {
     display: block;
     width: 100%;
-    max-width: 420px;
-    margin: 0 auto;
+    height: auto;
+    max-width: none;
   }
   .sun {
     animation: spin 40s linear infinite;

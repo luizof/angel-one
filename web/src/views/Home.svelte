@@ -258,7 +258,7 @@
     z-index: 2;
     max-width: 640px;
     margin: -8px auto 0;
-    padding: 0 18px calc(var(--tabbar-h) + var(--safe-bottom) + 24px);
+    padding: 0 18px 0;
   }
   .greet {
     padding: 0 4px 6px;
@@ -496,15 +496,21 @@
     color: var(--muted);
   }
   .foot {
-    margin-top: 30px;
+    position: relative;
+    width: 100vw;
+    margin: 30px 0 0 calc(50% - 50vw);
     text-align: center;
-    color: var(--muted);
+    color: #0b2b3b;
     font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.06em;
   }
   .foot p {
-    margin-top: 4px;
+    position: absolute;
+    right: 0;
+    bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 22px);
+    left: 0;
+    padding: 0 18px;
   }
   .version { font-size: 10px; font-weight: 600; opacity: .5; margin-left: 5px; }
 </style>

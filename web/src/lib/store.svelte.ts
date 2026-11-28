@@ -39,7 +39,9 @@ class AppState {
 
   // localização deste aparelho
   myPos = $state<{ lat: number; lon: number; acc: number; at: number } | null>(null)
-  geoState = $state<'unknown' | 'granted' | 'denied' | 'prompt' | 'unsupported'>('unknown')
+  geoState = $state<'unknown' | 'checking' | 'granted' | 'denied' | 'prompt' | 'unsupported'>(
+    localStorage.getItem('ao.geo') === 'granted' ? 'granted' : 'unknown',
+  )
 
   // ui
   toasts = $state<Toast[]>([])
@@ -291,23 +293,38 @@ class AppState {
       this.geoState = 'unsupported'
       return
     }
+    // Safari em PWA pode dizer "prompt" na Permissions API mesmo depois de
+    // ter autorizado getCurrentPosition. A confirmação de uma leitura anterior
+    // no próprio app é suficiente para tentar o GPS sem mostrar o card.
+    const remembered = localStorage.getItem('ao.geo') === 'granted'
+    if (remembered) this.startGeo()
     try {
       const p = await (navigator as any).permissions?.query({ name: 'geolocation' })
       if (p) {
-        this.geoState = p.state
-        p.onchange = () => {
-          this.geoState = p.state
-          if (p.state === 'granted') this.startGeo()
+        const syncPermission = () => {
+          if (p.state === 'denied') {
+            this.geoState = 'denied'
+            localStorage.removeItem('ao.geo')
+            clearInterval(this.geoTimer)
+            this.geoTimer = 0
+          } else if (p.state === 'granted') {
+            if (this.geoState !== 'granted' && this.geoState !== 'checking') this.startGeo()
+            this.geoState = 'granted'
+          } else if (localStorage.getItem('ao.geo') !== 'granted' && this.geoState !== 'checking') {
+            this.geoState = 'prompt'
+          }
         }
-      } else this.geoState = localStorage.getItem('ao.geo') === 'granted' ? 'granted' : 'prompt'
+        syncPermission()
+        p.onchange = syncPermission
+      } else if (!remembered) this.geoState = 'prompt'
     } catch {
-      this.geoState = localStorage.getItem('ao.geo') === 'granted' ? 'granted' : 'prompt'
+      if (!remembered) this.geoState = 'prompt'
     }
-    if (this.geoState === 'granted') this.startGeo()
   }
 
   /** Chamado por um toque do usuário (o iOS mostra a permissão). */
   startGeo() {
+    if (this.geoState !== 'granted') this.geoState = 'checking'
     this.sampleGeo()
     this.scheduleGeo()
   }
@@ -346,6 +363,10 @@ class AppState {
           if (err.code === err.PERMISSION_DENIED) {
             this.geoState = 'denied'
             localStorage.removeItem('ao.geo')
+            clearInterval(this.geoTimer)
+            this.geoTimer = 0
+          } else if (this.geoState === 'checking') {
+            this.geoState = 'prompt'
           }
           resolve(null)
         },

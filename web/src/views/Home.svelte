@@ -12,7 +12,6 @@
   import WindCard from '../components/WindCard.svelte'
   import OrderTracker from '../components/OrderTracker.svelte'
   import LowPolyIsland from '../components/LowPolyIsland.svelte'
-  import Icon from '../components/Icon.svelte'
 
   let y = $state(0)
   onMount(() => {
@@ -63,13 +62,6 @@
     <div class="shade"></div>
     <div class="topbar">
       <BoatStatus />
-      <span class="grow"></span>
-      {#if app.isCrew}
-        <a class="crew-btn" href="/ajustes" aria-label="Abrir configurações da tripulação">
-          <span>{app.crew?.emoji}</span>
-          <Icon name="gear" size={18} />
-        </a>
-      {/if}
     </div>
     <div class="logo-slot" style="opacity:{Math.max(0, 1 - y / 260)}; transform: translateY({y * 0.15}px) scale({1 - Math.min(y, 260) / 1400})">
       <Logo size={128} onsecret={secret} />
@@ -251,25 +243,6 @@
     gap: 8px;
     z-index: 3;
     min-height: 52px;
-  }
-  .crew-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 52px;
-    height: 52px;
-    padding: 0 15px;
-    border-radius: 99px;
-    color: #fff;
-    background: rgba(10, 25, 40, 0.3);
-    border: 1px solid rgba(255, 255, 255, 0.25);
-    -webkit-backdrop-filter: blur(14px);
-    backdrop-filter: blur(14px);
-    touch-action: manipulation;
-    position: relative;
-    z-index: 20;
-    pointer-events: auto;
-    text-decoration: none;
   }
   .logo-slot {
     position: absolute;

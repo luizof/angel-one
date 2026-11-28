@@ -18,6 +18,7 @@ export interface Settings {
   weather_lat: number
   weather_lon: number
   openrouter_key_set: boolean
+  carto_basemaps_key_set: boolean
   vapid_public_key: string
 }
 

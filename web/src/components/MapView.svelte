@@ -27,17 +27,19 @@
   let boatLayer: L.LayerGroup
   let base: L.TileLayer
   let sat = $state(localStorage.getItem('ao.mapSat') === '1')
+  let cartoError = $state(false)
   let fitted = false
 
   const isNight = $derived(app.activeBand === 'noite')
 
   function tileUrl() {
     if (sat) return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-    return isNight
-      ? 'https://{s}.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}{r}.png'
-      : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'
+    if (app.settings?.carto_basemaps_key_set && !cartoError) {
+      return `/api/basemap/${isNight ? 'dark_all' : 'voyager'}/{z}/{x}/{y}{r}.png`
+    }
+    return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
   }
-  const ATTR = '© colaboradores do OpenStreetMap · © CARTO · Esri'
+  const ATTR = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · © <a href="https://carto.com/attribution/">CARTO</a> · © Esri'
 
   onMount(() => {
     map = L.map(el, {
@@ -52,6 +54,12 @@
       tapTolerance: 20,
     }).setView([-27.43, -48.49], 12)
     base = L.tileLayer(tileUrl(), { maxZoom: 18, attribution: ATTR, subdomains: 'abcd', detectRetina: true }).addTo(map)
+    base.on('tileerror', () => {
+      if (!sat && app.settings?.carto_basemaps_key_set && !cartoError) {
+        cartoError = true
+        if (app.isCrew) app.toast('Mapa CARTO indisponível. Confira a chave no Unraid.', 'err', '🗺️')
+      }
+    })
     routeLayer = L.layerGroup().addTo(map)
     layer = L.layerGroup().addTo(map)
     boatLayer = L.layerGroup().addTo(map)

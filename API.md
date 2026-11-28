@@ -20,7 +20,7 @@ app/
   - `X-Crew-Id: <id>` — só quando o aparelho está em modo tripulante.
 - Rotas marcadas **(crew)** exigem `X-Crew-Id` de um tripulante existente; senão `403 {"error":"Somente tripulação"}`. Não há senha (risco aceito).
 - Ações de tripulante registram o nome do tripulante (`*_by`).
-- Variáveis de ambiente: `PORT` (8080), `DATA_DIR` (`./data`), `WEB_DIR` (`./web/dist`), `OPENROUTER_API_KEY`, `WATER_GRID` (caminho do `water_grid.bin`), `TZ_NAME` (`America/Sao_Paulo`). Vento usa sempre o ponto fixo ao norte de Jurerê, independentemente da localização dos visitantes.
+- Variáveis de ambiente: `PORT` (8080), `DATA_DIR` (`./data`), `WEB_DIR` (`./web/dist`), `OPENROUTER_API_KEY`, `CARTO_BASEMAPS_API_KEY`, `WATER_GRID` (caminho do `water_grid.bin`), `TZ_NAME` (`America/Sao_Paulo`). Vento usa sempre o ponto fixo ao norte de Jurerê, independentemente da localização dos visitantes.
 
 ## Estáticos e mídia
 
@@ -50,9 +50,15 @@ app/
   "moving_threshold_kn": 1.5,
   "weather_lat": -27.425, "weather_lon": -48.495,
   "openrouter_key_set": true,
+  "carto_basemaps_key_set": true,
   "vapid_public_key": "B..."
 }
 ```
+
+### Mapa CARTO
+
+- `GET /api/basemap/{voyager|dark_all}/{z}/{x}/{y}[@2x].png` → proxy de tile PNG com cache por 24 horas. A chave CARTO é lida de `CARTO_BASEMAPS_API_KEY` **no servidor** e anexada à URL upstream como `?key=`; nunca aparece no JavaScript nem na URL pública. O `Referer` do app é encaminhado para suportar chaves restritas por domínio.
+- Sem chave: `503` nesta rota. O frontend usa mapa de ruas Esri como fallback e preserva a vista Satélite Esri, sem chave.
 - `PUT /api/settings` **(crew)** — atualização parcial dos modelos, velocidade de cruzeiro e limiar de movimento. `weather_lat/lon` são somente leitura (Jurerê fixo). A chave é configurada exclusivamente em `OPENROUTER_API_KEY` no servidor; mudanças da chave pela API retornam 400.
 - `GET /api/ai/models` (cache 1 h; não precisa de chave) →
 ```json

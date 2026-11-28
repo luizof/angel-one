@@ -40,7 +40,7 @@ mkdir -p "$TMP/web/assets" "$TMP/data"
 echo '<!doctype html><title>FAKE INDEX</title>' > "$TMP/web/index.html"
 echo 'console.log("app")' > "$TMP/web/assets/app-abc123.js"
 
-env -u OPENROUTER_API_KEY -u WATER_GRID PORT="$PORT" DATA_DIR="$TMP/data" WEB_DIR="$TMP/web" \
+env -u OPENROUTER_API_KEY -u CARTO_BASEMAPS_API_KEY -u WATER_GRID PORT="$PORT" DATA_DIR="$TMP/data" WEB_DIR="$TMP/web" \
   "$BIN" > "$TMP/server.log" 2>&1 &
 SERVER_PID=$!
 for _ in $(seq 1 100); do curl -sf "$BASE/api/health" >/dev/null 2>&1 && break; sleep 0.1; done
@@ -122,6 +122,12 @@ call GET /assets/nao-existe.js
 check "/assets inexistente → 404 (sem SPA)" 404
 call GET /api/nao-existe
 check "/api desconhecida → 404 JSON" 404 'j["error"] == "Rota não encontrada"'
+call GET /api/basemap/voyager/12/1496/2372.png
+check "CARTO sem chave no servidor → 503" 503 'j["error"] == "Configure CARTO_BASEMAPS_API_KEY no Unraid"'
+call GET /api/basemap/invalid/12/1496/2372.png
+check "estilo CARTO inválido → 400 sem contato externo" 400
+call GET /api/basemap/voyager/12/4096/2372.png
+check "coordenadas de tile inválidas → 400" 400
 
 section "Status inicial e primeira posição"
 call GET /api/status
@@ -164,6 +170,7 @@ check "tripulante apagado perde acesso → 403" 403
 section "Configurações"
 call GET /api/settings
 check "GET /api/settings (padrões)" 200 'j["text_model"] == "google/gemini-3.8-flash" and j["image_model"] == "google/gemini-3.1-flash-image" and j["edit_model"] == "google/gemini-3.1-flash-image" and j["cruise_speed_kn"] == 18 and j["moving_threshold_kn"] == 1.5 and j["weather_lat"] == -27.425 and j["weather_lon"] == -48.495 and j["openrouter_key_set"] is False'
+check "GET /api/settings não revela chave CARTO" 200 'j["carto_basemaps_key_set"] is False and "carto_basemaps_key" not in j'
 check "vapid_public_key = 65 bytes não comprimidos (base64url)" 200 '(lambda b: len(b) == 65 and b[0] == 4)(__import__("base64").urlsafe_b64decode(j["vapid_public_key"] + "=" * (-len(j["vapid_public_key"]) % 4))) and "=" not in j["vapid_public_key"]'
 call PUT /api/settings '{"cruise_speed_kn":20}'
 check "PUT /api/settings sem crew → 403" 403

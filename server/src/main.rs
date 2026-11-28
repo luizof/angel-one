@@ -1,6 +1,7 @@
 //! Angel One — backend do webapp do barco (Axum + SQLite). Contrato em `app/API.md`.
 
 mod ai;
+mod basemap;
 mod crew;
 mod db;
 mod destinations;
@@ -72,6 +73,7 @@ fn api_router() -> Router<AppState> {
         .route("/crew", get(crew::list).post(crew::create))
         .route("/crew/{id}", patch(crew::update).delete(crew::delete))
         .route("/settings", get(settings::get).put(settings::put))
+        .route("/basemap/{style}/{z}/{x}/{tile}", get(basemap::tile))
         .route(
             "/upload",
             post(media::upload).layer(DefaultBodyLimit::max(media::MAX_UPLOAD + 1024 * 1024)),

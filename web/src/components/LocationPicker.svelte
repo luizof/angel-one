@@ -12,18 +12,30 @@
   let moving = $state(false)
   let locating = $state(false)
   let sat = $state(true)
+  let cartoError = $state(false)
   let base: L.TileLayer
 
   const url = (s: boolean) =>
     s
       ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-      : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'
+      : app.settings?.carto_basemaps_key_set && !cartoError
+        ? '/api/basemap/voyager/{z}/{x}/{y}{r}.png'
+        : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
 
   onMount(() => {
     const start: [number, number] =
       lat != null && lon != null ? [lat, lon] : app.origin ? [app.origin.lat, app.origin.lon] : [-27.435, -48.5]
     map = L.map(el, { zoomControl: false, attributionControl: true }).setView(start, lat != null ? 15 : 13)
-    base = L.tileLayer(url(sat), { maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap · CARTO · Esri' }).addTo(map)
+    base = L.tileLayer(url(sat), {
+      maxZoom: 19, subdomains: 'abcd',
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · © <a href="https://carto.com/attribution/">CARTO</a> · © Esri',
+    }).addTo(map)
+    base.on('tileerror', () => {
+      if (!sat && app.settings?.carto_basemaps_key_set && !cartoError) {
+        cartoError = true
+        if (app.isCrew) app.toast('Mapa CARTO indisponível. Confira a chave no Unraid.', 'err', '🗺️')
+      }
+    })
     const sync = () => {
       const c = map!.getCenter()
       lat = Number(c.lat.toFixed(6))
@@ -51,6 +63,10 @@
     sat = !sat
     base?.setUrl(url(sat))
   }
+  $effect(() => {
+    const nextUrl = url(sat)
+    if (base) base.setUrl(nextUrl)
+  })
 </script>
 
 <div class="picker">

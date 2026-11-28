@@ -73,6 +73,7 @@ fn to_json(st: &AppState, s: &Settings, db_key: &Option<String>) -> Value {
             json!(st.cfg.env_openrouter_key.is_some() || db_key.is_some()),
         );
         o.insert("vapid_public_key".into(), json!(st.vapid.public_b64));
+        o.insert("carto_basemaps_key_set".into(), json!(st.cfg.carto_basemaps_key.is_some()));
     }
     v
 }

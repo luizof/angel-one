@@ -13,5 +13,6 @@ services:
       WEB_DIR: /srv/web
       TZ_NAME: America/Sao_Paulo
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      CARTO_BASEMAPS_API_KEY: ${CARTO_BASEMAPS_API_KEY:-}
     volumes:
       - /mnt/user/appdata/angel-one:/data

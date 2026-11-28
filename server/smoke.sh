@@ -312,6 +312,15 @@ call DELETE "/api/tags/$TAG_UN" crew="$CREW"
 check "DELETE tag → 204" 204
 call GET /api/inventory
 check "tag removida dos itens" 200 "[i for i in j['items'] if i['id'] == $I1][0]['tag_ids'] == [$TAG] and len(j['tags']) == 1"
+call POST /api/tags '{"name":"Grupo único","unit":"un"}' crew="$CREW"
+SINGLE_TAG=$(jget 'j["id"]')
+call POST /api/items "{\"name\":\"Item com grupo único\",\"tag_ids\":[$SINGLE_TAG],\"quantity\":2}" crew="$CREW"
+SINGLE_ITEM=$(jget 'j["id"]')
+call DELETE "/api/tags/$SINGLE_TAG" crew="$CREW"
+check "DELETE do único grupo → 204" 204
+call GET /api/inventory
+check "item do grupo apagado permanece no estoque, sem tag" 200 "any(i['id'] == $SINGLE_ITEM and i['tag_ids'] == [] and i['quantity'] == 2 for i in j['items'])"
+call DELETE "/api/items/$SINGLE_ITEM" crew="$CREW"
 call DELETE "/api/items/$I3" crew="$CREW"
 check "DELETE item → 204" 204
 call GET /api/items/$I3/history

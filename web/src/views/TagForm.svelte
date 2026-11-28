@@ -4,7 +4,9 @@
   import { api } from '../lib/api'
   import type { Tag, TagUnit } from '../lib/types'
 
-  let { open = $bindable(false), tag = null as Tag | null }: { open?: boolean; tag?: Tag | null } = $props()
+  let {
+    open = $bindable(false), tag = null as Tag | null, onremoved,
+  }: { open?: boolean; tag?: Tag | null; onremoved?: (id: number) => void } = $props()
 
   const EMOJIS = ['🍸', '🍺', '🍷', '🥃', '🍾', '🧉', '🥤', '💧', '🧊', '🍋', '🍓', '🧂', '🍬', '🥖', '🧀', '🥩', '🐟', '🍤', '🍟', '🥜', '☕', '🧻', '🧴', '🧽', '⛽', '🏷️']
   let name = $state('')
@@ -42,8 +44,9 @@
     if (!tag || !confirm(`Apagar o grupo "${tag.name}"? Os itens continuam na despensa.`)) return
     try {
       await api(`/api/tags/${tag.id}`, { method: 'DELETE' })
+      onremoved?.(tag.id)
       open = false
-      app.loadInventory()
+      await app.loadInventory()
     } catch (e) {
       app.fail(e)
     }

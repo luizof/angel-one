@@ -15,6 +15,11 @@
   const sub = $derived(router.path.split('/')[2] ?? '')
   let q = $state('')
   let tagFilter = $state<number | null>(null)
+  // Se o grupo for apagado (inclusive por outro aparelho), a lista volta a
+  // mostrar todos os itens em vez de filtrar por um ID que não existe mais.
+  $effect(() => {
+    if (tagFilter !== null && !app.inventory.tags.some((t) => t.id === tagFilter)) tagFilter = null
+  })
 
   const lowCount = $derived(
     app.inventory.items.filter(itemLow).length + app.inventory.tags.filter((t) => t.below_min).length,
@@ -149,7 +154,9 @@
 <ItemSheet bind:open={sheetOpen} item={sel} onedit={editItem} />
 {#if app.isCrew}
   <ItemForm bind:open={formOpen} item={editing} presetTag={tagFilter} />
-  <TagForm bind:open={tagOpen} tag={editingTag} />
+  <TagForm bind:open={tagOpen} tag={editingTag} onremoved={(id) => {
+    if (tagFilter === id) tagFilter = null
+  }} />
 {/if}
 
 <style>

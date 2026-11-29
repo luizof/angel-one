@@ -36,6 +36,7 @@
   const totalVotes = $derived(app.destinations.reduce((s, d) => s + (d.votes || 0), 0))
   const topVoted = $derived([...app.destinations].filter((d) => d.votes > 0).sort((a, b) => b.votes - a.votes).slice(0, 3))
   const drinks = $derived(app.menu.filter((m) => m.available).slice(0, 10))
+  const equipment = $derived(app.equipment.slice(0, 10))
   const pendingOrders = $derived(app.orders.filter((o) => o.status === 'recebido' || o.status === 'preparando').length)
   const lowStock = $derived(
     app.inventory.items.filter((i) => i.min_qty != null && i.quantity < i.min_qty).length + app.inventory.tags.filter((t) => t.below_min).length,
@@ -175,6 +176,32 @@
         </div>
       {:else}
         <div class="card pad empty small">O cardápio ainda está vazio. {app.isCrew ? 'Cadastre os drinks no Bar.' : ''}</div>
+      {/if}
+    </section>
+
+    <section>
+      <div class="section-h">
+        <h2>Equipamentos a bordo</h2>
+        <button class="link" onclick={() => router.go('/equipamentos')}>ver todos</button>
+      </div>
+      {#if equipment.length}
+        <div class="carousel">
+          {#each equipment as e (e.id)}
+            <button class="eq-card" onclick={() => router.go(`/equipamentos/${e.id}`)}>
+              <div class="eq-photo" style:background-image={e.photo ? `url(${e.photo})` : 'none'}>
+                {#if !e.photo}<span>🛥️</span>{/if}
+              </div>
+              <span class="dn">{e.name}</span>
+            </button>
+          {/each}
+        </div>
+      {:else}
+        <div class="card pad empty small">
+          Os equipamentos ainda não foram cadastrados.
+          {#if app.isCrew}
+            <button class="link" onclick={() => router.go('/equipamentos')}> Cadastrar</button>
+          {/if}
+        </div>
       {/if}
     </section>
 
@@ -472,6 +499,9 @@
     font-size: 14px;
     line-height: 1.2;
   }
+  .eq-card { flex:none; width:170px; scroll-snap-align:start; text-align:left; transition:transform .3s var(--spring); }
+  .eq-card:active { transform:scale(.96); }
+  .eq-photo { width:170px; height:125px; border-radius:22px; background:var(--card-2) center/cover; box-shadow:var(--shadow); display:grid; place-items:center; font-size:42px; }
   .install {
     position: relative;
     margin-top: 22px;

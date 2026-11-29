@@ -333,6 +333,31 @@ check "DELETE item → 204" 204
 call GET /api/items/$I3/history
 check "histórico de item apagado → 404" 404
 
+section "Equipamentos (catálogo informativo)"
+call GET /api/equipment
+check "equipamentos vazios no início" 200 'j == []'
+call POST /api/equipment '{"name":"Jet ski","description":"Passeios no mar"}'
+check "passageiro não cadastra equipamento" 403
+call POST /api/equipment "{\"name\":\"Jet ski\",\"description\":\"Passeios no mar\",\"photo\":\"$PHOTO\",\"photo_original\":\"$PNG_URL\"}" crew="$CREW"
+check "tripulação cadastra equipamento com original e foto ilustrada" 201 "j['name'] == 'Jet ski' and j['photo'] == '$PHOTO' and j['photo_original'] == '$PNG_URL' and j['updated_by'] == 'Luiz'"
+EQUIP=$(jget 'j["id"]')
+call GET /api/equipment
+check "passageiro vê lista, sem botão/pedido na API" 200 "len(j) == 1 and j[0]['id'] == $EQUIP and j[0]['description'] == 'Passeios no mar'"
+call PATCH "/api/equipment/$EQUIP" '{"description":"Usar próximo à praia"}'
+check "passageiro não edita equipamento" 403
+call PATCH "/api/equipment/$EQUIP" '{"description":"Usar próximo à praia","photo":null}' crew="$CREW"
+check "tripulação atualiza descrição e remove foto, original fica" 200 "j['description'] == 'Usar próximo à praia' and j['photo'] is None and j['photo_original'] == '$PNG_URL'"
+call DELETE "/api/equipment/$EQUIP"
+check "passageiro não apaga equipamento" 403
+call DELETE "/api/equipment/$EQUIP" crew="$CREW"
+check "tripulação apaga equipamento" 204
+call GET /api/equipment
+check "equipamento removido da lista" 200 'j == []'
+call POST /api/ai/equipment-photo "{\"url\":\"$PHOTO\",\"name\":\"Jet ski\"}"
+check "passageiro não chama IA para equipamento" 403
+call POST /api/ai/equipment-photo "{\"url\":\"$PHOTO\",\"name\":\"Jet ski\"}" crew="$CREW"
+check "sem chave, IA de equipamento retorna 503" 503 'j["error"] == "Chave do OpenRouter não configurada"'
+
 section "Cardápio e pedidos"
 call POST /api/menu '{"name":"Caipirinha","category":"drink"}'
 check "POST menu sem crew → 403" 403

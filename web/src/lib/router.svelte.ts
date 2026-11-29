@@ -1,6 +1,6 @@
 import { tick } from 'svelte'
 
-export const TAB_ORDER = ['/', '/destinos', '/bar', '/pedidos', '/despensa', '/ajustes']
+export const TAB_ORDER = ['/', '/destinos', '/bar', '/equipamentos', '/pedidos', '/despensa', '/ajustes']
 
 function tabIndex(p: string) {
   const base = '/' + (p.split('/')[1] ?? '')

@@ -59,14 +59,10 @@
 </script>
 
 <Sheet bind:open>
-  {#snippet hero()}
-    {#if item}
-      <div class="hero">
-        {#if item.photo}<img src={item.photo} alt="" />{:else}<span class="ph">📦</span>{/if}
-      </div>
-    {/if}
-  {/snippet}
   {#if item}
+    <div class="hero">
+      {#if item.photo}<img src={item.photo} alt="" />{:else}<span class="ph">📦</span>{/if}
+    </div>
     <h2 class="t">{item.name}</h2>
     <div class="meta">
       {#each tags as t (t.id)}<span class="pill tag">{t.emoji} {t.name}</span>{/each}
@@ -121,8 +117,11 @@
 <style>
   .hero {
     height: 250px;
+    margin: -10px -20px 0;
     background: #fff;
     display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
     place-items: center;
   }
   .hero img {

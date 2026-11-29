@@ -113,6 +113,17 @@ export interface Inventory {
   tags: Tag[]
 }
 
+export interface Equipment {
+  id: number
+  name: string
+  description: string
+  photo: string | null
+  photo_original: string | null
+  created_at: string
+  updated_at: string
+  updated_by: string | null
+}
+
 export interface Movement {
   at: string
   by: string | null

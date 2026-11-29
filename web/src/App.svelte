@@ -11,6 +11,7 @@
   import Bar from './views/Bar.svelte'
   import Pedidos from './views/Pedidos.svelte'
   import Despensa from './views/Despensa.svelte'
+  import Equipamentos from './views/Equipamentos.svelte'
   import Ajustes from './views/Ajustes.svelte'
 
   onMount(() => {
@@ -24,7 +25,7 @@
   })
 
   const section = $derived(router.section)
-  const hideTabs = $derived(router.path.startsWith('/despensa/conferir'))
+  const hideTabs = $derived(router.path.startsWith('/despensa/conferir') || section === '/equipamentos')
 
   // rotas só da tripulação voltam para o início se o aparelho sair do modo
   $effect(() => {
@@ -44,6 +45,8 @@
     <Pedidos />
   {:else if section === '/despensa'}
     <Despensa />
+  {:else if section === '/equipamentos'}
+    <Equipamentos />
   {:else if section === '/ajustes'}
     <Ajustes />
   {:else}

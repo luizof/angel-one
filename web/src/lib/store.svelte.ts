@@ -1,7 +1,7 @@
 // Estado global reativo + tempo real (SSE) + GPS.
 import { api, ApiError, setCrewHeader } from './api'
 import type {
-  AiModel, Band, BoatStatus, Crew, Destination, Inventory, MenuItem, Order, Route, Settings, Weather,
+  AiModel, Band, BoatStatus, Crew, Destination, Equipment, Inventory, MenuItem, Order, Route, Settings, Weather,
 } from './types'
 import { bandOf, haversine, BAND_INFO } from './util'
 import { chime, tada } from './sound'
@@ -31,6 +31,7 @@ class AppState {
   menu = $state<MenuItem[]>([])
   orders = $state<Order[]>([])
   inventory = $state<Inventory>({ items: [], tags: [] })
+  equipment = $state<Equipment[]>([])
   destinations = $state<Destination[]>([])
   weather = $state<Weather | null>(null)
   status = $state<BoatStatus | null>(null)
@@ -121,7 +122,7 @@ class AppState {
     this.applyBand()
     setInterval(() => this.tickBand(), 30_000)
     await Promise.allSettled([
-      this.loadSettings(), this.loadMenu(), this.loadOrders(), this.loadInventory(), this.loadDestinations(),
+      this.loadSettings(), this.loadMenu(), this.loadOrders(), this.loadInventory(), this.loadEquipment(), this.loadDestinations(),
       this.loadStatus(), this.loadCrew(),
     ])
     this.loaded = true
@@ -133,6 +134,7 @@ class AppState {
       this.loadDestinations()
       this.loadStatus()
       this.loadInventory()
+      this.loadEquipment()
       this.loadMenu()
     }, 8000)
     this.connect()
@@ -156,6 +158,7 @@ class AppState {
     this.loadMenu()
     this.loadOrders()
     this.loadInventory()
+    this.loadEquipment()
     this.loadDestinations()
     this.loadStatus()
   }
@@ -217,6 +220,14 @@ class AppState {
       /* */
     }
   }
+  async loadEquipment() {
+    try {
+      const equipment = await api<Equipment[]>('/api/equipment')
+      if (JSON.stringify(this.equipment) !== JSON.stringify(equipment)) this.equipment = equipment
+    } catch {
+      /* mantém os dados anteriores quando a rede está indisponível */
+    }
+  }
   async loadDestinations() {
     try {
       const places = await api<Destination[]>('/api/destinations')
@@ -274,6 +285,7 @@ class AppState {
     on('order_update', () => this.loadOrders())
     on('menu', () => this.loadMenu())
     on('inventory', () => this.loadInventory())
+    on('equipment', () => this.loadEquipment())
     on('destinations', () => this.loadDestinations())
     on('crew', () => this.loadCrew())
     on('settings', () => this.loadSettings())

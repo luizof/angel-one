@@ -8,15 +8,19 @@
   let {
     photo = $bindable(null as string | null),
     original = $bindable(null as string | null),
-    mode = 'none' as 'clean' | 'enhance' | 'none',
+    mode = 'none' as 'clean' | 'enhance' | 'equipment' | 'none',
     aspect = '4 / 3',
     busy = $bindable(false),
+    contextName = '',
+    contextDescription = '',
   }: {
     photo?: string | null
     original?: string | null
-    mode?: 'clean' | 'enhance' | 'none'
+    mode?: 'clean' | 'enhance' | 'equipment' | 'none'
     aspect?: string
     busy?: boolean
+    contextName?: string
+    contextDescription?: string
   } = $props()
 
   let input: HTMLInputElement
@@ -25,7 +29,8 @@
   let showOriginal = $state(false)
   let cropFile = $state<File | null>(null)
 
-  const aiLabel = $derived(mode === 'clean' ? 'Ilustrar com fundo branco' : 'Ilustrar o destino em 2D')
+  const aiLabel = $derived(mode === 'clean' ? 'Ilustrar com fundo branco'
+    : mode === 'equipment' ? 'Ilustrar no ambiente de uso' : 'Ilustrar o destino em 2D')
   const shown = $derived(showOriginal && original ? original : (preview ?? photo))
   const hasAi = $derived(!!photo && !!original && photo !== original)
 
@@ -49,7 +54,7 @@
       photo = r.url
       if (preview) URL.revokeObjectURL(preview)
       preview = null
-      if (mode !== 'none' && app.settings?.openrouter_key_set) await runAi()
+      if (mode !== 'none' && app.settings?.openrouter_key_set && (mode !== 'equipment' || contextName.trim())) await runAi()
     } catch (err) {
       app.fail(err)
       if (preview) URL.revokeObjectURL(preview)
@@ -61,11 +66,16 @@
   }
 
   async function runAi() {
-    if (!original) return
+    if (!original || (mode === 'equipment' && !contextName.trim())) return
     busy = true
     stage = 'ai'
     try {
-      const r = await runJob<{ url: string }>(mode === 'clean' ? '/api/ai/clean-photo' : '/api/ai/enhance-photo', { url: original })
+      const path = mode === 'clean' ? '/api/ai/clean-photo'
+        : mode === 'equipment' ? '/api/ai/equipment-photo' : '/api/ai/enhance-photo'
+      const body = mode === 'equipment'
+        ? { url: original, name: contextName.trim(), description: contextDescription.trim() }
+        : { url: original }
+      const r = await runJob<{ url: string }>(path, body)
       photo = r.url
       showOriginal = false
     } catch (err) {
@@ -96,7 +106,7 @@
     {#if stage !== 'idle'}
       <span class="work">
         <span class="sparkles">✦ ✧ ✦</span>
-        <b>{stage === 'upload' ? 'Enviando foto…' : mode === 'clean' ? 'A IA está desenhando o item…' : 'A IA está ilustrando o lugar…'}</b>
+        <b>{stage === 'upload' ? 'Enviando foto…' : mode === 'clean' ? 'A IA está desenhando o item…' : mode === 'equipment' ? 'A IA está ilustrando o equipamento…' : 'A IA está ilustrando o lugar…'}</b>
       </span>
     {/if}
   </button>
@@ -112,7 +122,7 @@
         </div>
         <button class="btn sm ghost" onclick={useOriginal}>Usar original</button>
       {:else if mode !== 'none' && original}
-        <button class="btn sm soft" onclick={runAi} disabled={!app.settings?.openrouter_key_set}>
+        <button class="btn sm soft" onclick={runAi} disabled={!app.settings?.openrouter_key_set || (mode === 'equipment' && !contextName.trim())}>
           <Icon name="sparkle" size={18} /> {aiLabel}
         </button>
       {/if}
@@ -120,6 +130,8 @@
     </div>
     {#if mode !== 'none' && !app.settings?.openrouter_key_set}
       <p class="small muted" style="margin-top:6px">A IA fica disponível quando a chave do OpenRouter estiver configurada.</p>
+    {:else if mode === 'equipment' && !contextName.trim()}
+      <p class="small muted" style="margin-top:6px">Dê um nome ao equipamento antes de ilustrá-lo com IA.</p>
     {/if}
   {/if}
 </div>

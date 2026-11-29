@@ -5,6 +5,7 @@ mod basemap;
 mod crew;
 mod db;
 mod destinations;
+mod equipment;
 mod error;
 mod events;
 mod extract;
@@ -84,9 +85,12 @@ fn api_router() -> Router<AppState> {
         .route("/ai/menu-photo", post(ai::menu_photo))
         .route("/ai/clean-photo", post(ai::clean_photo))
         .route("/ai/enhance-photo", post(ai::enhance_photo))
+        .route("/ai/equipment-photo", post(ai::equipment_photo))
         .route("/destinations", get(destinations::list).post(destinations::create))
         .route("/destinations/{id}", patch(destinations::update).delete(destinations::delete))
         .route("/destinations/{id}/vote", post(destinations::vote))
+        .route("/equipment", get(equipment::list).post(equipment::create))
+        .route("/equipment/{id}", patch(equipment::update).delete(equipment::delete))
         .route("/votes/mine", delete(destinations::unvote))
         .route("/votes/reset", post(destinations::reset))
         .route("/routes", get(routes::get))

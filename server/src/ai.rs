@@ -467,6 +467,19 @@ Keep the same recognizable geographical location, island shapes, shoreline, vege
 Draw simplified layered shapes, crisp ink contours, warm sunlight, vivid turquoise and emerald sea, subtly grained gouache/paper texture; polished flat 2D illustration (not photography, 3D or anime). \
 No text, borders, watermark or invented people.";
 
+fn equipment_photo_prompt(name: &str, description: &str) -> String {
+    format!(
+        "Transform the photographed equipment into an elegant, joyful HAND-DRAWN 2D illustration for the Angel One yacht's equipment guide. \
+         The real equipment in the reference image is called \"{name}\". Context: \"{description}\". \
+         Keep this very same object recognisable: its actual shape, proportions, colors and distinguishing details. \
+         Place it in its NATURAL PLACE OF USE on or around a tropical yacht near Jurerê: a jet ski on turquoise sea, a paddleboard on a calm cove, snorkelling gear by clear shallow water, fishing gear on the yacht deck, a life jacket on the deck. \
+         Infer the appropriate scene from the specific equipment name rather than using a generic white studio background. \
+         The equipment should be the clear, complete foreground subject. Background richly atmospheric but uncluttered, with no people. \
+         Same established Angel One art direction: layered flat colors, crisp expressive ink contours, subtle paper/gouache grain, warm tropical daylight, premium editorial 2D travel-poster aesthetic. \
+         NOT a photo, NOT 3D, NOT a product on a white background. No added text, captions, watermarks or fictional logos."
+    )
+}
+
 // ---------- rotas ----------
 
 #[derive(Deserialize)]
@@ -557,4 +570,32 @@ pub async fn enhance_photo(
         out: OutFmt::Jpeg,
     };
     Ok(start_job(&st, "enhance-photo", run_image(st.clone(), key, job)))
+}
+
+#[derive(Deserialize)]
+pub struct EquipmentPhotoIn {
+    url: String,
+    name: String,
+    description: Option<String>,
+}
+
+/// `POST /api/ai/equipment-photo` (crew) — ilustra o item no ambiente onde é usado.
+pub async fn equipment_photo(
+    State(st): State<AppState>,
+    _crew: Crew,
+    JsonBody(b): JsonBody<EquipmentPhotoIn>,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    let name = crate::util::required_text(&b.name, "name", 80)?;
+    let description = crate::util::limited_text(b.description.as_deref().unwrap_or(""), "description", 1000)?;
+    let key = require_key(&st).await?;
+    let (data_url, w, h) = reference_image(&st, &b.url).await?;
+    let model = settings::get_settings(&st).await?.edit_model;
+    let job = ImageJob {
+        aspect: Aspect::Like(w, h),
+        model,
+        prompt: equipment_photo_prompt(&name, &description),
+        reference: Some(data_url),
+        out: OutFmt::Jpeg,
+    };
+    Ok(start_job(&st, "equipment-photo", run_image(st.clone(), key, job)))
 }

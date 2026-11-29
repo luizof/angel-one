@@ -152,7 +152,7 @@
       <div class="empty card">
         <div class="art">{CATS[catIdx].emoji}</div>
         <p>Nada em {CATS[catIdx].label.toLowerCase()} por enquanto.</p>
-        {#if app.isCrew}<button class="btn" style="margin-top:14px" onclick={newItem}>Cadastrar com IA ✨</button>{/if}
+        {#if app.isCrew}<button class="btn" style="margin-top:14px" onclick={newItem}>Cadastrar</button>{/if}
       </div>
     {/if}
   {/key}

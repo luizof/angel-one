@@ -182,6 +182,17 @@ const MIGRATIONS: &[&str] = &[
         crew_id INTEGER NOT NULL, crew_name TEXT NOT NULL,
         method TEXT NOT NULL, path TEXT NOT NULL
     );",
+    // v3 — catálogo informativo de equipamentos, independente do estoque.
+    "CREATE TABLE equipment (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        photo TEXT,
+        photo_original TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        updated_by TEXT
+    );",
 ];
 
 fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
@@ -194,4 +205,29 @@ fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
         tracing::info!("migração do banco aplicada: v{}", i + 1);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn existing_v2_database_gets_equipment_without_losing_data() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(MIGRATIONS[0]).unwrap();
+        conn.execute_batch(MIGRATIONS[1]).unwrap();
+        conn.execute("INSERT INTO crew(name,emoji,created_at) VALUES ('Marina','⚓','2026-11-28T00:00:00Z')", []).unwrap();
+        conn.pragma_update(None, "user_version", 2).unwrap();
+        migrate(&mut conn).unwrap();
+        let old_name: String = conn.query_row("SELECT name FROM crew", [], |r| r.get(0)).unwrap();
+        let new_table: String = conn.query_row(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='equipment'",
+            [],
+            |r| r.get(0),
+        ).unwrap();
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(old_name, "Marina");
+        assert_eq!(new_table, "equipment");
+        assert_eq!(version, 3);
+    }
 }

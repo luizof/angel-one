@@ -82,6 +82,8 @@ Todas **(crew)**, retornam `202 {"job_id":"<uuid>"}` imediatamente. Resultado po
   Images API com `input_references` (data URL da foto) e `edit_model`: transformar o item em ilustração 2D sobre branco puro, mantendo proporções, formas e rótulos legíveis; preservar a foto original.
 - `POST /api/ai/enhance-photo` `{"url":"/media/...jpg"}` → result `{"url":"/media/...jpg"}`
   Images API com `input_references` e `edit_model`: ilustrar o lugar em 2D sem alterar a costa nem inventar edifícios, ilhas ou objetos.
+- `POST /api/ai/equipment-photo` **(crew)** `{"url":"/media/...jpg","name":"Jet ski","description":"..."}` → result `{"url":"/media/...jpg"}`
+  Usa a foto original e `edit_model` para ilustrar em 2D o mesmo equipamento no lugar onde é usado (por exemplo jet ski no mar); preservar o original para comparação.
 
 Resposta da Images API: `data[0].b64_json` (+ `media_type`). Salvar em `DATA_DIR/media`, redimensionado a ≤ 1600 px.
 
@@ -139,6 +141,11 @@ Resposta da Images API: `data[0].b64_json` (+ `media_type`). Salvar em `DATA_DIR
 - `GET /api/items/:id/history` → `[{"at","by","reason","before","after"}]` (últimos 50).
 - `POST /api/tags` **(crew)** `{"name","emoji"?,"unit","min_qty"?}`; `PATCH /api/tags/:id`; `DELETE /api/tags/:id` (remove dos itens).
 
+## Equipamentos de bordo (informativo, sem pedidos)
+
+- `GET /api/equipment` → `[{"id":1,"name":"Jet ski","description":"Passeios no mar","photo":"/media/x.jpg","photo_original":"/media/y.jpg","created_at":"...","updated_at":"...","updated_by":"Marina"}]`
+- `POST /api/equipment` **(crew)** `{"name","description"?,"photo"?,"photo_original"?}` → item, `201`. `PATCH /api/equipment/:id` **(crew)** parcial; `DELETE /api/equipment/:id` **(crew)** → `204`. Passageiros apenas consultam; não há pedido nem relação com estoque.
+
 ## Cardápio e pedidos
 
 - `GET /api/menu` → `[{"id","name","category":"drink|petisco|bebida","description","recipe","photo","available":true,"sort":0,"created_at"}]`
@@ -163,6 +170,6 @@ Resposta da Images API: `data[0].b64_json` (+ `media_type`). Salvar em `DATA_DIR
 
 - `GET /api/events` → `text/event-stream`, comentário keep-alive a cada 15 s. Eventos (`event:` + `data:` JSON):
   - `order_new`, `order_update` → `{}`; os dados são lidos em `/api/orders` com o escopo do aparelho/tripulante
-  - `menu`, `inventory`, `destinations`, `crew`, `settings` → `{}` (front recarrega)
+  - `menu`, `inventory`, `equipment`, `destinations`, `crew`, `settings` → `{}` (front recarrega)
   - `votes` → `{"votes":{"<id>":n}}`
   - `status` → mesmo formato de `GET /api/status`

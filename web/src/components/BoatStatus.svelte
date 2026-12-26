@@ -13,7 +13,7 @@
       <span>Em movimento · {fmt1(s.speed_kn ?? 0)} nós</span>
     {:else if known}
       <span class="anchor" aria-hidden="true">⚓</span>
-      <span>Parado</span>
+      <span>Ancorado</span>
     {:else}
       <span class="anchor" aria-hidden="true">📡</span>
       <span>Sem sinal {timeAgo(s.updated_at)}</span>

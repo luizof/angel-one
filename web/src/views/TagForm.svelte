@@ -12,23 +12,34 @@
   let name = $state('')
   let emoji = $state('🏷️')
   let unit = $state<TagUnit>('L')
-  let minQty = $state<number | null>(null)
+  let minQtyText = $state('')
   let busy = $state(false)
+
+  function parseMinQty(text: string): number | null {
+    const value = text.trim()
+    if (!value) return null
+    if (!/^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(value)) return NaN
+    const number = Number(value.replace(',', '.'))
+    return Number.isFinite(number) ? number : NaN
+  }
+
+  const minQty = $derived(parseMinQty(minQtyText))
+  const invalidMinQty = $derived(Number.isNaN(minQty))
 
   $effect(() => {
     if (open) {
       name = tag?.name ?? ''
       emoji = tag?.emoji ?? '🏷️'
       unit = tag?.unit ?? 'L'
-      minQty = tag?.min_qty ?? null
+      minQtyText = tag?.min_qty?.toLocaleString('pt-BR', { useGrouping: false, maximumSignificantDigits: 21 }) ?? ''
     }
   })
 
   async function save() {
-    if (!name.trim()) return
+    if (!name.trim() || invalidMinQty) return
     busy = true
     try {
-      const body = { name: name.trim(), emoji, unit, min_qty: minQty === null || (minQty as unknown) === '' ? null : Number(minQty) }
+      const body = { name: name.trim(), emoji, unit, min_qty: minQty }
       if (tag) await api(`/api/tags/${tag.id}`, { method: 'PATCH', body })
       else await api('/api/tags', { body })
       app.toast(tag ? 'Grupo atualizado' : 'Grupo criado', 'ok', emoji)
@@ -75,14 +86,15 @@
     </label>
     <label class="field">
       <span>Mínimo do grupo</span>
-      <input class="input" type="number" inputmode="decimal" step="any" min="0" bind:value={minQty} placeholder="opcional" />
+      <input class="input" type="text" inputmode="decimal" bind:value={minQtyText} placeholder="Ex.: 0,5" aria-invalid={invalidMinQty} aria-describedby={invalidMinQty ? 'group-min-error' : undefined} />
     </label>
   </div>
-  <p class="small muted">Ex.: Vodka em litros com mínimo 2 → entra na lista de compras quando a soma de todas as marcas ficar abaixo de 2 L.</p>
+  {#if invalidMinQty}<p class="small" id="group-min-error">Digite um número igual ou maior que zero, sem a unidade (ex.: 0,5).</p>{/if}
+  <p class="small muted">Ex.: Vodka em litros com mínimo 0,5 → entra na lista de compras quando a soma de todas as marcas ficar abaixo de 0,5 L.</p>
   {#snippet footer()}
     <div class="row">
       {#if tag}<button class="btn danger" onclick={remove}>Apagar</button>{/if}
-      <button class="btn grow" onclick={save} disabled={busy || !name.trim()}>Salvar grupo</button>
+      <button class="btn grow" onclick={save} disabled={busy || !name.trim() || invalidMinQty}>Salvar grupo</button>
     </div>
   {/snippet}
 </Sheet>

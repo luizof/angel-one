@@ -13,6 +13,8 @@
     busy = $bindable(false),
     contextName = '',
     contextDescription = '',
+    onuploadstart,
+    photoGuard,
   }: {
     photo?: string | null
     original?: string | null
@@ -21,6 +23,8 @@
     busy?: boolean
     contextName?: string
     contextDescription?: string
+    onuploadstart?: () => ((url: string | null) => boolean) | undefined
+    photoGuard?: () => () => boolean
   } = $props()
 
   let input: HTMLInputElement
@@ -44,28 +48,34 @@
   function cancelCrop() { cropFile = null }
   async function acceptCrop(blob: Blob) {
     cropFile = null
+    const onuploaded = onuploadstart?.()
     preview = URL.createObjectURL(blob)
     showOriginal = false
     busy = true
     stage = 'upload'
     try {
       const r = await upload(new File([blob], 'foto.jpg', { type: 'image/jpeg' }))
+      if (onuploaded && !onuploaded(r.url)) {
+        if (preview) URL.revokeObjectURL(preview)
+        preview = null
+        return
+      }
       original = r.url
       photo = r.url
       if (preview) URL.revokeObjectURL(preview)
       preview = null
-      if (mode !== 'none' && app.settings?.openrouter_key_set && (mode !== 'equipment' || contextName.trim())) await runAi()
+      if (mode !== 'none' && app.settings?.openrouter_key_set && (mode !== 'equipment' || contextName.trim())) await runAi(() => onuploaded?.(null) ?? true)
     } catch (err) {
-      app.fail(err)
+      if (onuploaded?.(null) ?? true) app.fail(err)
       if (preview) URL.revokeObjectURL(preview)
       preview = null
     } finally {
       stage = 'idle'
-      busy = false
+      if (onuploaded?.(null) ?? true) busy = false
     }
   }
 
-  async function runAi() {
+  async function runAi(isCurrent: () => boolean = photoGuard?.() ?? (() => true)) {
     if (!original || (mode === 'equipment' && !contextName.trim())) return
     busy = true
     stage = 'ai'
@@ -76,13 +86,14 @@
         ? { url: original, name: contextName.trim(), description: contextDescription.trim() }
         : { url: original }
       const r = await runJob<{ url: string }>(path, body)
+      if (!isCurrent()) return
       photo = r.url
       showOriginal = false
     } catch (err) {
-      app.fail(err)
+      if (isCurrent()) app.fail(err)
     } finally {
       stage = 'idle'
-      busy = false
+      if (isCurrent()) busy = false
     }
   }
 
@@ -122,7 +133,7 @@
         </div>
         <button class="btn sm ghost" onclick={useOriginal}>Usar original</button>
       {:else if mode !== 'none' && original}
-        <button class="btn sm soft" onclick={runAi} disabled={!app.settings?.openrouter_key_set || (mode === 'equipment' && !contextName.trim())}>
+        <button class="btn sm soft" onclick={() => runAi()} disabled={!app.settings?.openrouter_key_set || (mode === 'equipment' && !contextName.trim())}>
           <Icon name="sparkle" size={18} /> {aiLabel}
         </button>
       {/if}

@@ -3,7 +3,7 @@
   import PhotoInput from '../components/PhotoInput.svelte'
   import QtyEditor from '../components/QtyEditor.svelte'
   import { app } from '../lib/store.svelte'
-  import { api } from '../lib/api'
+  import { api, runJob } from '../lib/api'
   import type { ContentUnit, Item, Tag, TagUnit } from '../lib/types'
   import { COUNT_UNITS } from '../lib/inv'
   import { burst } from '../lib/fx'
@@ -27,6 +27,11 @@
   let newTag = $state('')
   let newTagUnit = $state<TagUnit>('L')
   let addingTag = $state(false)
+  type PhotoSuggestion = { name: string | null; count_unit: string | null; content_amount: number | null; content_unit: string | null; quantity: number | null }
+  let suggestionStatus = $state<'idle' | 'loading' | 'done' | 'error'>('idle')
+  let suggestionError = $state('')
+  let generation = 0
+  let edited = { name: false, unit: false, content: false, fractional: false, quantity: false }
 
   $effect(() => {
     if (open) {
@@ -41,14 +46,66 @@
       quantity = item?.quantity ?? 1
       minQty = item?.min_qty ?? null
       addingTag = false
+      photoBusy = false
       key = item?.id ?? 0
+      suggestionStatus = 'idle'
+      suggestionError = ''
+      edited = { name: false, unit: false, content: false, fractional: false, quantity: false }
+      return () => { generation++ }
     }
   })
 
+  function photoGuard() {
+    const request = generation
+    return () => request === generation && open
+  }
+
+  // Captura a sessão no início do upload, antes da ilustração automática.
+  function photoUploadStart() {
+    generation++
+    const isCurrent = photoGuard()
+    suggestionStatus = 'idle'
+    return (url: string | null) => {
+      if (!isCurrent()) return false
+      if (url === null) return true
+      if (item) return true
+      // Descarte sugestões da foto anterior, mas preserve tudo que foi digitado.
+      if (!edited.name) name = ''
+      const preserveUnit = edited.unit || edited.content || edited.quantity || edited.fractional
+      if (!preserveUnit) { countUnit = 'garrafa'; fractional = true }
+      if (!edited.content) { contentAmount = null; contentUnit = 'ml' }
+      if (!edited.quantity) quantity = 1
+      if (!app.settings?.openrouter_key_set) return true
+      suggestionStatus = 'loading'
+      void runJob<PhotoSuggestion>('/api/ai/item-photo', { url }).then((r) => {
+        if (!isCurrent() || item || original !== url) return
+        if (r && !edited.name && !name.trim() && typeof r.name === 'string' && r.name.trim()) name = r.name.trim().slice(0, 60)
+        if (r && !edited.unit && !edited.quantity && !edited.content && !edited.fractional && typeof r.count_unit === 'string' && COUNT_UNITS.includes(r.count_unit)) {
+          countUnit = r.count_unit
+          fractional = ['garrafa', 'galão', 'vidro', 'pote'].includes(countUnit)
+        }
+        const compatibleUnit = r?.count_unit === countUnit || (r?.count_unit == null && !edited.unit && !edited.quantity)
+        if (r && compatibleUnit && !edited.content && contentAmount == null && typeof r.content_amount === 'number' && Number.isFinite(r.content_amount) && r.content_amount > 0 && r.content_unit && ['ml', 'L', 'g', 'kg', 'un'].includes(r.content_unit)) {
+          contentAmount = r.content_amount
+          contentUnit = r.content_unit as ContentUnit
+        }
+        // Quantidade é número de embalagens visíveis, nunca nível restante.
+        if (r && !edited.quantity && !edited.unit && r.count_unit === countUnit && COUNT_UNITS.includes(countUnit) && Number.isSafeInteger(r.quantity) && r.quantity! > 0) quantity = r.quantity!
+        suggestionStatus = 'done'
+      }).catch((e: unknown) => {
+        if (!isCurrent() || item || original !== url) return
+        suggestionError = e instanceof Error ? e.message : 'Não foi possível analisar a foto.'
+        suggestionStatus = 'error'
+      })
+      return true
+    }
+  }
+
   // sugestão: garrafas e galões costumam ser fracionados
   function setUnit(u: string) {
+    edited.unit = true
     countUnit = u
-    if (!item) fractional = ['garrafa', 'galão', 'vidro', 'pote'].includes(u)
+    if (!item && !edited.fractional) fractional = ['garrafa', 'galão', 'vidro', 'pote'].includes(u)
   }
 
   function toggleTag(id: number) {
@@ -114,13 +171,23 @@
   {#key key}
     <div class="field">
       <span>Foto</span>
-      <PhotoInput bind:photo bind:original bind:busy={photoBusy} mode="clean" aspect="1 / 1" />
+      <PhotoInput bind:photo bind:original bind:busy={photoBusy} mode="clean" aspect="1 / 1" onuploadstart={photoUploadStart} {photoGuard} />
+      {#if photoBusy}
+        <button class="btn sm ghost" onclick={() => { generation++; photoBusy = false; suggestionStatus = 'idle'; key++ }}>Continuar sem aguardar a foto</button>
+      {/if}
+      {#if suggestionStatus === 'loading'}
+        <p class="small muted" role="status">Analisando a foto original para sugerir dados… Você pode preencher os campos enquanto isso.</p>
+      {:else if suggestionStatus === 'done'}
+        <p class="small muted" role="status">Sugestões da foto preenchidas quando possível. Confira nome, embalagem, conteúdo e quantidade antes de salvar.</p>
+      {:else if suggestionStatus === 'error'}
+        <p class="small" role="status">Não foi possível sugerir os dados: {suggestionError} Preencha manualmente para continuar.</p>
+      {/if}
     </div>
   {/key}
 
   <label class="field">
     <span>Nome</span>
-    <input class="input" bind:value={name} placeholder="Ex.: Vodka Absolut 1 L" maxlength="60" />
+    <input class="input" bind:value={name} oninput={() => (edited.name = true)} placeholder="Ex.: Vodka Absolut 1 L" maxlength="60" />
   </label>
 
   <div class="field">
@@ -157,8 +224,8 @@
     <div class="field">
       <span>Conteúdo de cada</span>
       <div class="content">
-        <input class="input" type="number" inputmode="decimal" step="any" min="0" bind:value={contentAmount} placeholder="750" />
-        <select class="input" bind:value={contentUnit}>
+        <input class="input" type="number" inputmode="decimal" step="any" min="0" bind:value={contentAmount} oninput={() => (edited.content = true)} placeholder="750" />
+        <select class="input" bind:value={contentUnit} onchange={() => (edited.content = true)}>
           <option value="ml">ml</option>
           <option value="L">L</option>
           <option value="g">g</option>
@@ -169,14 +236,14 @@
     </div>
   </div>
 
-  <button class="frac" onclick={() => (fractional = !fractional)}>
+  <button class="frac" onclick={() => { edited.fractional = true; fractional = !fractional }}>
     <span class="switch" class:on={fractional}></span>
     <span><b>Pode ficar pela metade</b><small>Mostra o nível da {countUnit} aberta (¼, ½, ¾)</small></span>
   </button>
 
   <div class="field" style="margin-top:16px">
     <span>Quantidade agora</span>
-    <QtyEditor bind:value={quantity} {fractional} unit={countUnit} />
+    <QtyEditor bind:value={quantity} {fractional} unit={countUnit} onchange={() => (edited.quantity = true)} />
   </div>
 
   <label class="field">

@@ -74,6 +74,7 @@ app/
 Todas **(crew)**, retornam `202 {"job_id":"<uuid>"}` imediatamente. Resultado por polling:
 
 - `GET /api/ai/jobs/:id` → `{"id":"...","status":"pending|done|error","result":{...}|null,"error":null|"..."}` (jobs ficam em memória por 1 h).
+- `POST /api/ai/item-photo` **(crew)** `{"url":"/media/...jpg"}` → result `{"name":"Água mineral","count_unit":"garrafa","content_amount":500,"content_unit":"ml","quantity":null}`. Aceita somente mídia local existente; envie a foto original do upload. Usa `text_model` no chat multimodal do OpenRouter, sem trocar de modelo automaticamente. Campos desconhecidos são `null`; conteúdo é por embalagem e quantidade é número de embalagens somente quando claro. Apenas sugere valores, não cria nem altera itens, tags ou estoque. O job informa erro se o modelo não aceitar imagens ou não retornar JSON válido.
 - `POST /api/ai/menu-text` `{"name":"Caipirinha de maracujá","category":"drink"}` → result `{"description":"frase curta e convidativa","recipe":"Ingredientes:\n- ...\n\nPreparo:\n1. ..."}`
   Chat completions (`/api/v1/chat/completions`, `text_model`), resposta em JSON (`response_format: json_object`), pt-BR. Para `bebida` (cerveja, água...) a receita pode ser vazia ou só "Servir gelada".
 - `POST /api/ai/menu-photo` `{"name":"...","category":"drink","description":"..."}` → result `{"url":"/media/...jpg"}`

@@ -82,6 +82,7 @@ fn api_router() -> Router<AppState> {
         .route("/ai/models", get(ai::models))
         .route("/ai/jobs/{id}", get(ai::job))
         .route("/ai/menu-text", post(ai::menu_text))
+        .route("/ai/item-photo", post(ai::item_photo))
         .route("/ai/menu-photo", post(ai::menu_photo))
         .route("/ai/clean-photo", post(ai::clean_photo))
         .route("/ai/enhance-photo", post(ai::enhance_photo))

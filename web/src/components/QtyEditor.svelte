@@ -10,7 +10,8 @@
     fractional = false,
     unit = 'un',
     step = 1,
-  }: { value?: number; fractional?: boolean; unit?: string; step?: number } = $props()
+    onchange,
+  }: { value?: number; fractional?: boolean; unit?: string; step?: number; onchange?: () => void } = $props()
 
   const LEVELS = [0, 0.25, 0.5, 0.75]
   const LBL = ['vazia', '¼', '½', '¾']
@@ -19,14 +20,17 @@
   const part = $derived(Math.round((value - full) * 4) / 4)
 
   function setFull(n: number) {
+    onchange?.()
     pop()
     value = Math.max(0, n) + part
   }
   function setPart(p: number) {
+    onchange?.()
     pop()
     value = full + p
   }
   function inc(d: number) {
+    onchange?.()
     pop()
     value = Math.max(0, Math.round((value + d) * 1000) / 1000)
   }
@@ -63,7 +67,7 @@
   <div class="stepper big">
     <button class="sbtn" onclick={() => inc(-step)} disabled={value <= 0} aria-label="menos">−</button>
     <div class="num">
-      <input type="number" inputmode="decimal" step="any" min="0" bind:value />
+      <input type="number" inputmode="decimal" step="any" min="0" bind:value oninput={() => onchange?.()} />
       <small>{unit}</small>
     </div>
     <button class="sbtn" onclick={() => inc(step)} aria-label="mais">+</button>

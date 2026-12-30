@@ -9,7 +9,7 @@
   import { burst } from '../lib/fx'
   import { sparkle, tada } from '../lib/sound'
 
-  let { open = $bindable(false), item = null as MenuItem | null, defaultCategory = 'drink' as Category }: { open?: boolean; item?: MenuItem | null; defaultCategory?: Category } = $props()
+  let { open = $bindable(false), item = null as MenuItem | null, defaultCategory = 'bebida' as Category, onimport }: { open?: boolean; item?: MenuItem | null; defaultCategory?: Category; onimport?: () => void } = $props()
 
   let name = $state('')
   let category = $state<Category>('drink')
@@ -117,8 +117,11 @@
 </script>
 
 <Sheet bind:open title={item ? 'Editar item' : 'Novo no cardápio'} full>
+  {#if !item}
+    <button class="btn soft block" style="margin-bottom:14px" onclick={onimport}>🥤 Importar da despensa</button>
+  {/if}
   <div class="cats">
-    {#each [['drink', '🍹 Drink'], ['petisco', '🍤 Petisco'], ['bebida', '🥤 Bebida']] as [id, lbl]}
+    {#each [['bebida', '🥤 Bebida'], ['drink', '🍹 Drink'], ['petisco', '🍤 Petisco']] as [id, lbl]}
       <button class="chip" class:on={category === id} onclick={() => (category = id as Category)}>{lbl}</button>
     {/each}
   </div>

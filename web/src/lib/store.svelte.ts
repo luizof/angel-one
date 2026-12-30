@@ -49,6 +49,7 @@ class AppState {
   online = $state(true)
   loaded = $state(false)
   crewSheet = $state(false)
+  barImportOpen = $state(false)
 
   private es: EventSource | null = null
   private routesKey = ''

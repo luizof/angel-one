@@ -25,6 +25,7 @@ const GEN_TIMEOUT: Duration = Duration::from_secs(180);
 
 pub struct Job {
     status: &'static str,
+    retain_pending: bool,
     result: Option<Value>,
     error: Option<String>,
     created: Instant,
@@ -32,7 +33,7 @@ pub struct Job {
 
 fn prune_jobs(st: &AppState) {
     let mut jobs = st.jobs.lock().unwrap_or_else(|e| e.into_inner());
-    jobs.retain(|_, j| j.created.elapsed() < JOB_TTL);
+    jobs.retain(|_, j| (j.retain_pending && j.status == "pending") || j.created.elapsed() < JOB_TTL);
 }
 
 /// Tarefa periódica que remove jobs com mais de 1 h.
@@ -54,7 +55,7 @@ where
     let id = uuid::Uuid::new_v4().to_string();
     st.jobs.lock().unwrap_or_else(|e| e.into_inner()).insert(
         id.clone(),
-        Job { status: "pending", result: None, error: None, created: Instant::now() },
+        Job { status: "pending", retain_pending: kind == "import-beverages", result: None, error: None, created: Instant::now() },
     );
     let st2 = st.clone();
     let id2 = id.clone();
@@ -64,6 +65,7 @@ where
         let secs = started.elapsed().as_secs_f32();
         let mut jobs = st2.jobs.lock().unwrap_or_else(|e| e.into_inner());
         let Some(job) = jobs.get_mut(&id2) else { return };
+        if job.retain_pending { job.created = Instant::now(); }
         match res {
             Ok(v) => {
                 tracing::info!("job de IA {kind} {id2} concluído em {secs:.1}s");
@@ -508,6 +510,107 @@ fn menu_photo_prompt(name: &str, category: &str, description: &str) -> String {
     )
 }
 
+fn beverage_import_prompt(name: &str) -> String {
+    format!("Create a premium hand-drawn 2D editorial illustration for the tropical yacht Angel One's bar menu. \
+        Beverage: \"{name}\". If a reference image is supplied, use it only as a visual reference for the product: preserve its recognizable shape, proportions, colors, packaging and distinguishing branding. \
+        Do not preserve the reference background or its white backdrop. Place the complete beverage in a warm, colorful tropical yacht bar setting with turquoise sea and sunlight, not a white studio background. \
+        Expressive ink contours, layered flat colors, subtle gouache paper grain, square composition; not photography or 3D. No people, added text or watermarks.")
+}
+
+fn beverage_exists(c: &rusqlite::Connection, name: &str) -> rusqlite::Result<bool> {
+    let key = name.trim().to_lowercase();
+    let mut stmt = c.prepare("SELECT name FROM menu_items WHERE category = 'bebida'")?;
+    let names = stmt.query_map([], |r| r.get::<_, String>(0))?;
+    for existing in names {
+        if existing?.trim().to_lowercase() == key { return Ok(true); }
+    }
+    Ok(false)
+}
+
+fn insert_beverage(c: &mut rusqlite::Connection, name: &str, photo: &str) -> rusqlite::Result<bool> {
+    let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    if beverage_exists(&tx, name)? { return Ok(false); }
+    tx.execute("INSERT INTO menu_items(name, category, description, recipe, photo, available, sort, created_at) VALUES (?1, 'bebida', '', '', ?2, 1, 0, ?3)",
+        rusqlite::params![name, photo, crate::util::now_str()])?;
+    tx.commit()?;
+    Ok(true)
+}
+
+#[derive(Deserialize)]
+pub struct ImportBeveragesIn { item_ids: Vec<i64> }
+
+fn validate_import_ids(ids: Vec<i64>) -> ApiResult<Vec<i64>> {
+    let mut seen = std::collections::HashSet::new();
+    if ids.iter().any(|id| *id <= 0) { return Err(ApiError::bad_request("IDs devem ser positivos")); }
+    let ids: Vec<_> = ids.into_iter().filter(|id| seen.insert(*id)).collect();
+    if ids.is_empty() || ids.len() > 12 { return Err(ApiError::bad_request("Selecione de 1 a 12 itens distintos")); }
+    Ok(ids)
+}
+
+async fn import_reference(st: &AppState, url: &str) -> ApiResult<String> {
+    let path = media::media_path(&st.cfg.media_dir, url)?;
+    tokio::task::spawn_blocking(move || {
+        let bytes = std::fs::read(path).map_err(|_| ApiError::not_found("Imagem não encontrada"))?;
+        let format = image::guess_format(&bytes).map_err(|_| ApiError::bad_request("Arquivo não é uma imagem"))?;
+        let mime = match format {
+            image::ImageFormat::Png => "image/png",
+            image::ImageFormat::Jpeg => "image/jpeg",
+            image::ImageFormat::WebP => "image/webp",
+            _ => return Err(ApiError::bad_request("Formato de imagem não suportado")),
+        };
+        image::load_from_memory_with_format(&bytes, format).map_err(|_| ApiError::bad_request("Imagem inválida"))?;
+        Ok(format!("data:{mime};base64,{}", STANDARD.encode(bytes)))
+    }).await.map_err(|_| ApiError::internal("Falha ao ler a imagem"))?
+}
+
+pub async fn import_beverages(State(st): State<AppState>, _crew: Crew, JsonBody(b): JsonBody<ImportBeveragesIn>) -> ApiResult<(StatusCode, Json<Value>)> {
+    let ids = validate_import_ids(b.item_ids)?;
+    let key = require_key(&st).await?;
+    let model = settings::get_settings(&st).await?.image_model;
+    Ok(start_job(&st, "import-beverages", run_beverage_import(st.clone(), key, model, ids)))
+}
+
+async fn run_beverage_import(st: AppState, key: String, model: String, ids: Vec<i64>) -> Result<Value, String> {
+    use rusqlite::OptionalExtension;
+    let mut results = Vec::new();
+    for id in ids {
+        let item = st.db.call(move |c| {
+            Ok(c.query_row("SELECT name, photo_original, photo FROM items WHERE id = ?1", [id], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, Option<String>>(2)?))
+            }).optional()?)
+        }).await;
+        let (name, original, photo) = match item {
+            Ok(Some(item)) => item,
+            Ok(None) => { results.push(json!({"id":id,"name":"","status":"failed","error":"Item da despensa não encontrado"})); continue; }
+            Err(e) => { results.push(json!({"id":id,"name":"","status":"failed","error":e.message})); continue; }
+        };
+        let check_name = name.clone();
+        match st.db.call(move |c| Ok(beverage_exists(c, &check_name)?)).await {
+            Ok(true) => { results.push(json!({"id":id,"name":name,"status":"skipped"})); continue; }
+            Err(e) => { results.push(json!({"id":id,"name":name,"status":"failed","error":e.message})); continue; }
+            _ => {}
+        }
+        let mut reference = None;
+        for url in [original, photo].into_iter().flatten() {
+            if let Ok(data) = import_reference(&st, &url).await { reference = Some(data); break; }
+        }
+        let job = ImageJob { model: model.clone(), prompt: beverage_import_prompt(&name), aspect: Aspect::Fixed("1:1"), reference, out: OutFmt::Jpeg };
+        let generated = match run_image(st.clone(), key.clone(), job).await {
+            Ok(v) => v["url"].as_str().unwrap_or_default().to_owned(),
+            Err(e) => { results.push(json!({"id":id,"name":name,"status":"failed","error":e})); continue; }
+        };
+        if generated.is_empty() { results.push(json!({"id":id,"name":name,"status":"failed","error":"Imagem gerada inválida"})); continue; }
+        let insert_name = name.clone();
+        let inserted = st.db.call(move |c| Ok(insert_beverage(c, &insert_name, &generated)?)).await;
+        match inserted {
+            Ok(true) => { crate::events::publish_reload(&st, "menu"); results.push(json!({"id":id,"name":name,"status":"imported"})); }
+            Ok(false) => results.push(json!({"id":id,"name":name,"status":"skipped"})),
+            Err(e) => results.push(json!({"id":id,"name":name,"status":"failed","error":e.message})),
+        }
+    }
+    Ok(json!({"items":results}))
+}
+
 const CLEAN_PHOTO_PROMPT: &str = "Transform the photographed product into a clean, charming HAND-DRAWN 2D editorial illustration on a pure white background. No photographic rendering or 3D. \
 Use the product shown in the reference photo and keep it exactly as it is: identical shape, proportions, colors, materials, cap, label design, printed text and branding — do not redesign, re-letter, translate or alter anything on it. \
 Remove everything else (hands, table, shelves, clutter, other objects and the original background). \
@@ -667,6 +770,27 @@ pub async fn equipment_photo(
 #[cfg(test)]
 mod item_photo_tests {
     use super::*;
+
+    #[test]
+    fn beverage_import_validates_ids_and_prompt() {
+        assert_eq!(validate_import_ids(vec![2, 1, 2]).unwrap(), vec![2, 1]);
+        assert!(validate_import_ids(vec![]).is_err());
+        assert!(validate_import_ids(vec![0]).is_err());
+        assert!(validate_import_ids((1..=13).collect()).is_err());
+        let prompt = beverage_import_prompt("Água");
+        assert!(prompt.contains("Água") && prompt.contains("visual reference") && prompt.contains("white backdrop") && prompt.contains("bar"));
+    }
+
+    #[test]
+    fn beverage_insert_rechecks_names_without_overwriting() {
+        let mut db = rusqlite::Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE menu_items (name TEXT, category TEXT, description TEXT, recipe TEXT, photo TEXT, available INTEGER, sort INTEGER, created_at TEXT);").unwrap();
+        assert!(insert_beverage(&mut db, "Água", "/media/new.jpg").unwrap());
+        assert!(!insert_beverage(&mut db, "  água  ", "/media/other.jpg").unwrap());
+        let row: (String, String, String, i64) = db.query_row("SELECT name, category, photo, available FROM menu_items", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).unwrap();
+        assert_eq!(row, ("Água".into(), "bebida".into(), "/media/new.jpg".into(), 1));
+        assert!(!beverage_exists(&db, "Cerveja").unwrap());
+    }
 
     #[test]
     fn parses_and_allowlists_suggestions() {

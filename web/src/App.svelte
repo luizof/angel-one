@@ -13,6 +13,7 @@
   import Despensa from './views/Despensa.svelte'
   import Equipamentos from './views/Equipamentos.svelte'
   import Ajustes from './views/Ajustes.svelte'
+  import ImportBeverages from './views/ImportBeverages.svelte'
 
   onMount(() => {
     app.init()
@@ -58,6 +59,7 @@
 {#if !hideTabs}<TabBar />{/if}
 <Toasts />
 <CrewSheet />
+<ImportBeverages bind:open={app.barImportOpen} onimported={() => app.loadMenu()} />
 
 {#if !app.online && app.loaded}
   <div class="offline">Reconectando ao barco…</div>

@@ -12,11 +12,12 @@
   import MenuForm from './MenuForm.svelte'
 
   const CATS: { id: Category; label: string; emoji: string }[] = [
+    { id: 'bebida', label: 'Bebidas', emoji: '🥤' },
     { id: 'drink', label: 'Drinks', emoji: '🍹' },
     { id: 'petisco', label: 'Petiscos', emoji: '🍤' },
-    { id: 'bebida', label: 'Bebidas', emoji: '🥤' },
   ]
-  let cat = $state<Category>((sessionStorage.getItem('ao.barCat') as Category) || 'drink')
+  const remembered = sessionStorage.getItem('ao.barCat')
+  let cat = $state<Category>(CATS.some((c) => c.id === remembered) ? remembered as Category : 'bebida')
   $effect(() => sessionStorage.setItem('ao.barCat', cat))
   const catIdx = $derived(CATS.findIndex((c) => c.id === cat))
 
@@ -202,7 +203,7 @@
 </Sheet>
 
 {#if app.isCrew}
-  <MenuForm bind:open={formOpen} item={editing} defaultCategory={cat} />
+  <MenuForm bind:open={formOpen} item={editing} defaultCategory={cat} onimport={() => { formOpen = false; cat = 'bebida'; app.barImportOpen = true }} />
 {/if}
 
 <style>
